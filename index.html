@@ -54,6 +54,7 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 .filebtn{display:block;position:relative;overflow:hidden;text-align:center;padding:12px 14px;border-radius:12px;font-weight:700}.filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;cursor:pointer}
 #more .card>.secondary{display:block;width:100%;padding:12px 14px;border-radius:12px}
 @media(max-width:520px){.bs-sheet{grid-template-columns:minmax(0,1fr)}.bs-side:first-child{border-right:0;border-bottom:1px solid var(--line)}.bs-line{flex-wrap:nowrap;font-size:13px;padding:10px 12px}.bs-line b{font-size:13px}.bs-group{padding:8px 12px}.bs-grand{font-size:13px}}
+.btnrow{display:flex;gap:8px;flex:0 0 auto}.editcard{display:block}.editbox{width:100%}.editcard .btnrow .primary,.editcard .btnrow .secondary{flex:1;padding:12px 14px;border-radius:12px}
 @media(max-width:430px){.form{grid-template-columns:minmax(0,1fr)}.form .full{grid-column:1}.head h1{font-size:21px}.card{padding:13px}.primary{width:100%}}
 @media(min-width:700px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.form{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
@@ -267,8 +268,12 @@ function updateVisibleMonth(){
  visibleMonth.textContent=active.dataset.month.replace('-', '年')+'月'
 }
 window.addEventListener('scroll',updateVisibleMonth,{passive:true});
+let editAcc=null;
+function saveAccEdit(v){const a=d.accounts.find(x=>x.id===v);if(!a)return;const b=eaBal.value.trim();if(b===''||isNaN(+b)){eaBal.focus();return}a.balance=+b;a.date=eaDate.value||today;editAcc=null;save()}
 function renderLists(){
- accountsList.innerHTML=d.accounts.map(a=>`<div class="listcard"><div><b>${a.name}</b><div class="muted">${yen(a.balance)}・${a.date}</div></div><button class="secondary" onclick="del('accounts','${a.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
+ accountsList.innerHTML=d.accounts.map(a=>editAcc===a.id
+  ?`<div class="listcard editcard"><div class="editbox"><b>${esc(a.name)}</b><div class="form sp"><div><div class="muted">現在残高</div><input id="eaBal" type="number" inputmode="numeric" value="${a.balance}"></div><div><div class="muted">基準日</div><input id="eaDate" type="date" value="${today}"></div></div><div class="btnrow sp"><button class="primary" onclick="saveAccEdit('${a.id}')">保存</button><button class="secondary" onclick="editAcc=null;renderLists()">キャンセル</button></div></div></div>`
+  :`<div class="listcard"><div><b>${esc(a.name)}</b><div class="muted">${yen(a.balance)}・${esc(a.date)}</div></div><div class="btnrow"><button class="secondary" onclick="editAcc='${a.id}';renderLists();eaBal.focus()">残高更新</button><button class="secondary" onclick="del('accounts','${a.id}')">削除</button></div></div>`).join('')||'<div class="hint">未登録</div>';
  cardsList.innerHTML=d.cards.map(c=>`<div class="listcard"><div><b>${c.name}</b><div class="muted">${accN(c.accountId)}・${c.payDay}日</div></div><button class="secondary" onclick="del('cards','${c.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
  recList.innerHTML=d.recurring.map(r=>`<div class="listcard"><div><b>${r.name}</b><div class="muted">${yen(r.amount)}・${r.method==='bank'?accN(r.targetId):cardN(r.targetId)}</div></div><button class="secondary" onclick="del('recurring','${r.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
  spendList.innerHTML=d.cardSpend.map(s=>`<div class="listcard"><div><b>${s.month} ${cardN(s.cardId)}</b><div class="muted">${yen(s.amount)}</div></div><button class="secondary" onclick="del('cardSpend','${s.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
