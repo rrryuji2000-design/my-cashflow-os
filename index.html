@@ -137,7 +137,8 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 <div class="full"><div class="muted">項目名</div><input id="insName" placeholder="PC / 家具"></div>
 <div class="insFree"><div class="muted">カード</div><select id="insCard" onchange="updateInsForm()"></select></div>
 <div class="insFree"><div class="muted">初回支払月</div><input id="insStart" type="month" onchange="updateInsForm()"></div>
-<div><div class="muted">分割する金額（総額）</div><input id="insTotal" type="number" inputmode="numeric" oninput="updateInsForm()"></div>
+<div><div class="muted">分割にした利用額</div><input id="insTotal" type="number" inputmode="numeric" oninput="updateInsForm()"></div>
+<div><div class="muted">分割手数料（総額・任意）</div><input id="insFee" type="number" inputmode="numeric" placeholder="0" oninput="updateInsForm()"></div>
 <div><div class="muted">回数</div><input id="insCount" type="number" inputmode="numeric" value="12" oninput="updateInsForm()"></div>
 <div class="full insPreview" id="insPreview"></div>
 <div class="full"><button class="primary" onclick="addInstallment()">登録</button></div>
@@ -208,13 +209,13 @@ const spendNet=s=>s.amount-linkedTotal(s.id);
 const insPay=(x,i)=>i===0&&x.firstAmount!=null?x.firstAmount:x.amount;
 const ymJ=m=>m.slice(0,4)+'年'+(+m.slice(5))+'月';
 function insPlan(){
- const sid=insSpend.value,sp=d.cardSpend.find(x=>x.id===sid),total=Math.round(+insTotal.value||0),n=Math.round(+insCount.value||0);
+ const sid=insSpend.value,sp=d.cardSpend.find(x=>x.id===sid),total=Math.round(+insTotal.value||0),fee=Math.max(0,Math.round(+insFee.value||0)),n=Math.round(+insCount.value||0);
  const cardId=sp?sp.cardId:insCard.value,card=d.cards.find(c=>c.id===cardId);
  const start=sp&&card?monthAdd(sp.month,card.lag):(insStart.value||curMonth);
- if(!card||total<=0||n<1)return {sp,card,start,total,n,ok:false};
- const monthly=Math.floor(total/n),first=total-monthly*(n-1);
+ if(!card||total<=0||n<1)return {sp,card,start,total,fee,n,ok:false};
+ const pay=total+fee,monthly=Math.floor(pay/n),first=pay-monthly*(n-1);
  let err='';if(sp&&total>spendNet(sp))err='この月の利用総額（未分割の残り '+yen(spendNet(sp))+'）を超えています';
- return {sp,card,start,total,n,monthly,first,ok:!err,err};
+ return {sp,card,start,total,fee,pay,n,monthly,first,ok:!err,err};
 }
 function updateInsForm(){
  const linked=!!insSpend.value;document.querySelectorAll('.insFree').forEach(e=>e.style.display=linked?'none':'');
@@ -222,14 +223,14 @@ function updateInsForm(){
  if(!p.card){insPreview.innerHTML='<span class="hint">先にカードを登録してください</span>';return}
  if(!(p.total>0&&p.n>=1)){insPreview.innerHTML=p.sp?`<span class="hint">${esc(p.card.name)}・${ymJ(p.sp.month)}利用：利用総額 ${yen(p.sp.amount)}（未分割 ${yen(spendNet(p.sp))}）</span>`:'';return}
  if(p.err){insPreview.innerHTML=`<span class="bad">${p.err}</span>`;return}
- let h=`<div><b>毎月 ${yen(p.monthly)} × ${p.n}回</b>${p.first!==p.monthly?`（初回 ${yen(p.first)}）`:''}</div><div class="hint">初回引落 ${ymJ(p.start)}${p.card.payDay}日 ／ 最終 ${ymJ(monthAdd(p.start,p.n-1))}</div>`;
+ let h=`<div><b>毎月 ${yen(p.monthly)} × ${p.n}回</b>${p.first!==p.monthly?`（初回 ${yen(p.first)}）`:''}</div>${p.fee?`<div class="hint">支払総額 ${yen(p.pay)}（利用額 ${yen(p.total)} ＋ 手数料 ${yen(p.fee)}）</div>`:''}<div class="hint">初回引落 ${ymJ(p.start)}${p.card.payDay}日 ／ 最終 ${ymJ(monthAdd(p.start,p.n-1))}</div>`;
  if(p.sp)h+=`<div class="hint">${ymJ(monthAdd(p.sp.month,p.card.lag))}の引落：一括分 ${yen(spendNet(p.sp)-p.total)} ＋ 分割初回 ${yen(p.first)}</div>`;
  insPreview.innerHTML=h;
 }
 function addInstallment(){
  const p=insPlan();if(!p.ok){updateInsForm();return}
- d.installments.push({id:id(),name:insName.value.trim()||'分割払い',cardId:p.card.id,amount:p.monthly,firstAmount:p.first,total:p.total,start:p.start,count:p.n,spendId:p.sp?p.sp.id:''});
- insName.value='';insTotal.value='';save();updateInsForm()
+ d.installments.push({id:id(),name:insName.value.trim()||'分割払い',cardId:p.card.id,amount:p.monthly,firstAmount:p.first,total:p.total,fee:p.fee,start:p.start,count:p.n,spendId:p.sp?p.sp.id:''});
+ insName.value='';insTotal.value='';insFee.value='';save();updateInsForm()
 }
 function startIns(sid){document.querySelector('.subtab[data-sub="installments"]').click();insSpend.value=sid;updateInsForm();insName.focus()}
 function delSpend(sid){const n=d.installments.filter(x=>x.spendId===sid).length;if(n&&!confirm('この利用月に紐付いた分割払い（'+n+'件）も削除します。よろしいですか？'))return;d.installments=d.installments.filter(x=>x.spendId!==sid);del('cardSpend',sid)}
@@ -309,12 +310,12 @@ function renderLists(){
  cardsList.innerHTML=d.cards.map(c=>`<div class="listcard"><div><b>${c.name}</b><div class="muted">${accN(c.accountId)}・${c.payDay}日</div></div><button class="secondary" onclick="del('cards','${c.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
  recList.innerHTML=d.recurring.map(r=>`<div class="listcard"><div><b>${r.name}</b><div class="muted">${yen(r.amount)}・${r.method==='bank'?accN(r.targetId):cardN(r.targetId)}</div></div><button class="secondary" onclick="del('recurring','${r.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
  spendList.innerHTML=[...d.cardSpend].sort((a,b)=>b.month.localeCompare(a.month)).map(x=>{const lt=linkedTotal(x.id);return `<div class="listcard"><div><b>${ymJ(x.month)}利用 ${esc(cardN(x.cardId))}</b><div class="muted">利用総額 ${yen(x.amount)}${lt?`<br>うち分割 ${yen(lt)} → 一括 ${yen(x.amount-lt)}`:''}</div></div><div class="btnrow"><button class="secondary" onclick="startIns('${x.id}')">分割</button><button class="secondary" onclick="delSpend('${x.id}')">削除</button></div></div>`}).join('')||'<div class="hint">未登録</div>';
- insList.innerHTML=d.installments.map(x=>{const sp=d.cardSpend.find(y=>y.id===x.spendId);let left=0;for(let i=0;i<x.count;i++)if(monthAdd(x.start,i)>=curMonth)left++;return `<div class="listcard"><div><b>${esc(x.name)}</b><div class="muted">${esc(cardN(x.cardId))}・${yen(x.amount)} × ${x.count}回${x.firstAmount!=null&&x.firstAmount!==x.amount?`（初回 ${yen(x.firstAmount)}）`:''}<br>${x.total?`総額 ${yen(x.total)}・`:''}${sp?`${ymJ(sp.month)}利用分・`:''}${left?`残り${left}回`:'支払済み'}</div></div><button class="secondary" onclick="del('installments','${x.id}')">削除</button></div>`}).join('')||'<div class="hint">未登録</div>';
+ insList.innerHTML=d.installments.map(x=>{const sp=d.cardSpend.find(y=>y.id===x.spendId);let left=0;for(let i=0;i<x.count;i++)if(monthAdd(x.start,i)>=curMonth)left++;return `<div class="listcard"><div><b>${esc(x.name)}</b><div class="muted">${esc(cardN(x.cardId))}・${yen(x.amount)} × ${x.count}回${x.firstAmount!=null&&x.firstAmount!==x.amount?`（初回 ${yen(x.firstAmount)}）`:''}<br>${x.total?`利用額 ${yen(x.total)}${x.fee?`＋手数料 ${yen(x.fee)}`:''}・`:''}${sp?`${ymJ(sp.month)}利用分・`:''}${left?`残り${left}回`:'支払済み'}</div></div><button class="secondary" onclick="del('installments','${x.id}')">削除</button></div>`}).join('')||'<div class="hint">未登録</div>';
 }
 function renderBS(){
  brokerDeposits.value=d.bs.brokerDeposits||0;carValue.value=d.bs.carValue||0;otherAssets.value=d.bs.otherAssets||0;carLoanBalance.value=d.bs.carLoanBalance||0;otherLiabilities.value=d.bs.otherLiabilities||0;carLoanPayment.value=d.bs.carLoanPayment||0;carLoanPrincipal.value=d.bs.carLoanPrincipal||0;carLoanDay.value=d.bs.carLoanDay||27;
  const banks=d.accounts.reduce((s,a)=>s+a.balance,0),broker=d.bs.brokerDeposits||0,car=d.bs.carValue||0,otherA=d.bs.otherAssets||0,assets=banks+broker+car+otherA,loan=d.bs.carLoanBalance||0,otherL=d.bs.otherLiabilities||0;
- let cardPayable=0;d.cardSpend.forEach(s=>{let c=d.cards.find(x=>x.id===s.cardId);if(c&&dateOf(monthAdd(s.month,c.lag),c.payDay)>=today)cardPayable+=spendNet(s)});d.installments.forEach(x=>{for(let i=0;i<x.count;i++)if(monthAdd(x.start,i)>=curMonth)cardPayable+=insPay(x,i)});
+ let cardPayable=0;d.cardSpend.forEach(s=>{let c=d.cards.find(x=>x.id===s.cardId);if(c&&dateOf(monthAdd(s.month,c.lag),c.payDay)>=today)cardPayable+=spendNet(s)});d.installments.forEach(x=>{const pr=x.total&&x.fee?x.total/(x.total+x.fee):1;for(let i=0;i<x.count;i++)if(monthAdd(x.start,i)>=curMonth)cardPayable+=Math.round(insPay(x,i)*pr)});
  const liabilities=cardPayable+loan+otherL,net=assets-liabilities;
  bsBanks.textContent=yen(banks);bsBroker.textContent=yen(broker);bsCarValue.textContent=yen(car);bsOtherAssets.textContent=yen(otherA);bsAssets.textContent=yen(assets);bsCardPayable.textContent=yen(cardPayable);bsCarLoan.textContent=yen(loan);bsOtherLiabilities.textContent=yen(otherL);bsLiabilities.textContent=yen(liabilities);bsNet.textContent=yen(net);bsNet.className=net<0?'bad':'';bsRightTotal.textContent=yen(liabilities+net)
 }
