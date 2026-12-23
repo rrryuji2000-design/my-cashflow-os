@@ -106,8 +106,8 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 
 <section id="entries" class="section">
 <div class="subtabs">
-<button class="subtab active" data-sub="recurring">固定費</button>
-<button class="subtab" data-sub="spend">変動費</button>
+<button class="subtab active" data-sub="recurring">固定</button>
+<button class="subtab" data-sub="spend">変動</button>
 <button class="subtab" data-sub="installments">分割</button>
 </div>
 <div id="recurring" class="subsection">
@@ -130,6 +130,16 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 <div><div class="muted">利用総額（分割分も含む）</div><input id="spendAmount" type="number" inputmode="numeric"></div>
 <div class="full"><button class="primary" onclick="addCardSpend()">登録</button></div>
 </div></div><div class="card sp"><h3>登録済み</h3><div id="spendList"></div></div>
+<div class="card sp"><h3>変動収入</h3><div class="form">
+<div class="full"><div class="muted">名称</div><input id="viName" placeholder="賞与 / 臨時収入 / 副業"></div>
+<div><div class="muted">金額（1回あたり）</div><input id="viAmount" type="number" inputmode="numeric" oninput="updateViPreview()"></div>
+<div><div class="muted">入金口座</div><select id="viAccount"></select></div>
+<div><div class="muted">入金月</div><input id="viStart" type="month" onchange="updateViPreview()"></div>
+<div><div class="muted">入金日</div><input id="viDay" type="number" inputmode="numeric" value="25"></div>
+<div class="full"><div class="muted">回数（単発なら1）</div><input id="viCount" type="number" inputmode="numeric" value="1" oninput="updateViPreview()"></div>
+<div class="full insPreview" id="viPreview"></div>
+<div class="full"><button class="primary" onclick="addVarIncome()">登録</button></div>
+</div></div><div class="card sp"><h3>登録済み（変動収入）</h3><div id="viList"></div></div>
 </div>
 <div id="installments" class="subsection" style="display:none">
 <div class="card"><h3>分割払い</h3><div class="form">
@@ -186,12 +196,12 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 
 <script>
 const KEY='myCashflowOS_pwa_v1';
-const blank={accounts:[],cards:[],recurring:[],cardSpend:[],installments:[],bs:{brokerDeposits:0,carValue:0,otherAssets:0,carLoanBalance:0,otherLiabilities:0,carLoanPayment:0,carLoanPrincipal:0,carLoanDay:27,carLoanAccount:''}};
+const blank={varIncome:[],accounts:[],cards:[],recurring:[],cardSpend:[],installments:[],bs:{brokerDeposits:0,carValue:0,otherAssets:0,carLoanBalance:0,otherLiabilities:0,carLoanPayment:0,carLoanPrincipal:0,carLoanDay:27,carLoanAccount:''}};
 let d=JSON.parse(localStorage.getItem(KEY)||JSON.stringify(blank)); for(const k of Object.keys(blank)) if(d[k]===undefined)d[k]=blank[k];
 if(d.bs&&d.bs.carLoanBalance>0&&!d.bs.carLoanBaseDate){d.bs.carLoanBaseDate=new Date().toISOString().slice(0,10);localStorage.setItem(KEY,JSON.stringify(d))}
 const yen=n=>'¥'+Math.round(n||0).toLocaleString('ja-JP');
 const now=new Date(),today=now.toISOString().slice(0,10),curMonth=today.slice(0,7);
-accDate.value=today;recStart.value=curMonth;spendMonth.value=curMonth;insStart.value=curMonth;
+accDate.value=today;recStart.value=curMonth;spendMonth.value=curMonth;viStart.value=curMonth;insStart.value=curMonth;
 
 document.querySelectorAll('.navbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.navbtn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById(b.dataset.tab).classList.add('active')});
 document.querySelectorAll('.subtab').forEach(b=>b.onclick=()=>{const wrap=b.parentElement;wrap.querySelectorAll('.subtab').forEach(x=>x.classList.remove('active'));b.classList.add('active');let parent=wrap.parentElement;parent.querySelectorAll('.subsection').forEach(x=>x.style.display='none');document.getElementById(b.dataset.sub).style.display='block'});
@@ -205,6 +215,10 @@ function del(arr,v){d[arr]=d[arr].filter(x=>x.id!==v);save()}
 
 function addAccount(){if(!accName.value.trim())return;d.accounts.push({id:id(),name:accName.value.trim(),balance:+accBalance.value||0,date:accDate.value||today});accName.value='';accBalance.value='';save()}
 function addCard(){if(!cardName.value.trim()||!cardAccount.value)return;d.cards.push({id:id(),name:cardName.value.trim(),accountId:cardAccount.value,payDay:+cardPayDay.value||27,lag:+cardLag.value});cardName.value='';save()}
+function viRange(start,n){return n>1?`${ymJ(start)}〜${ymJ(monthAdd(start,n-1))}（${n}か月）`:`${ymJ(start)}（単発）`}
+function updateViPreview(){const a=Math.round(+viAmount.value||0),n=Math.max(1,Math.round(+viCount.value||1)),st=viStart.value||curMonth;viPreview.innerHTML=a>0?`<b>${viRange(st,n)}</b><div class="hint">${n>1?`毎月 ${yen(a)} × ${n}回 ＝ 計 ${yen(a*n)}`:`${yen(a)}`}</div>`:''}
+function addVarIncome(){const a=Math.round(+viAmount.value||0),n=Math.max(1,Math.round(+viCount.value||1));if(!viName.value.trim()||a<=0||!viAccount.value){(!viName.value.trim()?viName:viAmount).focus();return}
+ (d.varIncome=d.varIncome||[]).push({id:id(),name:viName.value.trim(),type:'income',amount:a,accountId:viAccount.value,day:Math.min(31,Math.max(1,+viDay.value||25)),start:viStart.value||curMonth,count:n});viName.value='';viAmount.value='';viCount.value=1;save();updateViPreview()}
 function addRecurring(){if(!recName.value.trim()||!recAmount.value||!recTarget.value)return;d.recurring.push({id:id(),name:recName.value.trim(),type:recType.value,amount:+recAmount.value,day:+recDay.value||1,method:recMethod.value,targetId:recTarget.value,start:recStart.value||curMonth,end:recEnd.value});recName.value='';recAmount.value='';save()}
 function addCardSpend(){if(!spendCard.value||!spendAmount.value)return;const cc=d.cards.find(c=>c.id===spendCard.value);d.cardSpend.push({id:id(),month:monthAdd(spendMonth.value||curMonth,-(cc?cc.lag:0)),cardId:spendCard.value,amount:+spendAmount.value});spendAmount.value='';save()}
 const linkedTotal=sid=>d.installments.filter(x=>x.spendId===sid).reduce((a,x)=>a+(x.total||0),0);
@@ -246,6 +260,7 @@ function loanPaid(from,to){if(!from||to<=from)return 0;let n=0,m=from.slice(0,7)
 function loanAt(date){const b=d.bs;if(!(b.carLoanBalance>0))return 0;return Math.max(0,b.carLoanBalance-(b.carLoanPrincipal||0)*loanPaid(b.carLoanBaseDate||today,date))}
 function events(){
  const ev=[],ms=months();
+ (d.varIncome||[]).forEach(v=>{for(let i=0;i<v.count;i++){const m=monthAdd(v.start,i);if(ms.includes(m))ev.push({date:dateOf(m,v.day),accountId:v.accountId,amount:v.type==='expense'?-v.amount:v.amount,label:v.name})}});
  d.recurring.forEach(r=>ms.forEach(m=>{if(m<r.start||(r.end&&m>r.end))return;if(r.method==='bank')ev.push({date:dateOf(m,r.day),accountId:r.targetId,amount:r.type==='income'?r.amount:-r.amount,label:r.name})}));
  d.cards.forEach(c=>ms.forEach(pm=>{let total=0;
    d.cardSpend.filter(s=>s.cardId===c.id&&monthAdd(s.month,c.lag)===pm).forEach(s=>total+=spendNet(s));
@@ -315,6 +330,7 @@ function renderLists(){
   ?`<div class="listcard editcard"><div class="editbox"><b>${esc(a.name)}</b><div class="form sp"><div><div class="muted">現在残高</div><input id="eaBal" type="number" inputmode="numeric" value="${a.balance}"></div><div><div class="muted">基準日</div><input id="eaDate" type="date" value="${today}"></div></div><div class="btnrow sp"><button class="primary" onclick="saveAccEdit('${a.id}')">保存</button><button class="secondary" onclick="editAcc=null;renderLists()">キャンセル</button></div></div></div>`
   :`<div class="listcard"><div><b>${esc(a.name)}</b><div class="muted">${yen(a.balance)}・${esc(a.date)}</div></div><div class="btnrow"><button class="secondary" onclick="editAcc='${a.id}';renderLists();eaBal.focus()">残高更新</button><button class="secondary" onclick="del('accounts','${a.id}')">削除</button></div></div>`).join('')||'<div class="hint">未登録</div>';
  cardsList.innerHTML=d.cards.map(c=>`<div class="listcard"><div><b>${c.name}</b><div class="muted">${accN(c.accountId)}・${c.payDay}日</div></div><button class="secondary" onclick="del('cards','${c.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
+ viList.innerHTML=[...(d.varIncome||[])].sort((a,b)=>b.start.localeCompare(a.start)).map(v=>`<div class="listcard"><div><b>${esc(v.name)}</b><div class="muted">${viRange(v.start,v.count)}<br>${yen(v.amount)}${v.count>1?` × ${v.count}回`:''}・${esc(accN(v.accountId))}・${v.day}日</div></div><button class="secondary" onclick="del('varIncome','${v.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
  recList.innerHTML=d.recurring.map(r=>`<div class="listcard"><div><b>${r.name}</b><div class="muted">${yen(r.amount)}・${r.method==='bank'?accN(r.targetId):cardN(r.targetId)}</div></div><button class="secondary" onclick="del('recurring','${r.id}')">削除</button></div>`).join('')||'<div class="hint">未登録</div>';
  spendList.innerHTML=[...d.cardSpend].sort(bySpendPay).map(x=>{const lt=linkedTotal(x.id);return `<div class="listcard"><div><b>${ymJ(payM(x))}支払 ${esc(cardN(x.cardId))}</b><div class="muted">利用総額 ${yen(x.amount)}${lt?`<br>うち分割 ${yen(lt)} → 一括 ${yen(x.amount-lt)}`:''}</div></div><div class="btnrow"><button class="secondary" onclick="startIns('${x.id}')">分割</button><button class="secondary" onclick="delSpend('${x.id}')">削除</button></div></div>`}).join('')||'<div class="hint">未登録</div>';
  insList.innerHTML=d.installments.map(x=>{const sp=d.cardSpend.find(y=>y.id===x.spendId);let left=0;for(let i=0;i<x.count;i++)if(monthAdd(x.start,i)>=curMonth)left++;return `<div class="listcard"><div><b>${esc(x.name)}</b><div class="muted">${esc(cardN(x.cardId))}・${yen(x.amount)} × ${x.count}回${x.firstAmount!=null&&x.firstAmount!==x.amount?`（初回 ${yen(x.firstAmount)}）`:''}<br>${x.total?`利用額 ${yen(x.total)}${x.fee?`＋手数料 ${yen(x.fee)}`:''}・`:''}${sp?`${ymJ(payM(sp))}支払分から・`:''}${left?`残り${left}回`:'支払済み'}</div></div><button class="secondary" onclick="del('installments','${x.id}')">削除</button></div>`}).join('')||'<div class="hint">未登録</div>';
@@ -327,7 +343,7 @@ function renderBS(){
  bsBanks.textContent=yen(banks);bsBroker.textContent=yen(broker);bsCarValue.textContent=yen(car);bsOtherAssets.textContent=yen(otherA);bsAssets.textContent=yen(assets);bsCardPayable.textContent=yen(cardPayable);bsCarLoan.textContent=yen(loan);bsOtherLiabilities.textContent=yen(otherL);bsLiabilities.textContent=yen(liabilities);bsNet.textContent=yen(net);bsNet.className=net<0?'bad':'';bsRightTotal.textContent=yen(liabilities+net)
 }
 function render(){
- const aopts=d.accounts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');cardAccount.innerHTML=aopts;carLoanAccount.innerHTML='<option value="">未設定</option>'+aopts;if(d.bs.carLoanAccount)carLoanAccount.value=d.bs.carLoanAccount;
+ const aopts=d.accounts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');cardAccount.innerHTML=aopts;{const cv=viAccount.value;viAccount.innerHTML=aopts;if(d.accounts.some(a=>a.id===cv))viAccount.value=cv}carLoanAccount.innerHTML='<option value="">未設定</option>'+aopts;if(d.bs.carLoanAccount)carLoanAccount.value=d.bs.carLoanAccount;
  const copts=d.cards.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');spendCard.innerHTML=copts;insCard.innerHTML=copts;{const cur=insSpend.value;insSpend.innerHTML='<option value="">支払月に紐付けない（カードと初回月を指定）</option>'+[...d.cardSpend].sort(bySpendPay).map(x=>`<option value="${x.id}">${esc(cardN(x.cardId))} ${ymJ(payM(x))}支払（${yen(x.amount)}）</option>`).join('');if(d.cardSpend.some(x=>x.id===cur))insSpend.value=cur}refreshMethodTarget();renderLists();renderBS();renderCF();updateInsForm()
 }
 function exportData(){let blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='my-cashflow-backup.json';a.click()}
